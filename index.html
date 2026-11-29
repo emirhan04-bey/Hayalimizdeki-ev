@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Hayaller Evimiz</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #info { position: absolute; top: 20px; width: 100%; text-align: center; color: white; z-index: 10; pointer-events: none; text-shadow: 1px 1px 3px black; font-size: 18px; }
+        #controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; z-index: 10; }
+        .btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.5); color: white; padding: 15px 25px; border-radius: 50px; font-size: 16px; backdrop-filter: blur(5px); cursor: pointer; }
+        .btn:active { background: rgba(255,255,255,0.4); }
+        
+        /* Hikaye Ekranı */
+        #messageBox { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80%; max-width: 400px; background: rgba(40, 20, 20, 0.95); border: 2px solid #d4af37; color: white; padding: 30px; border-radius: 15px; text-align: center; display: none; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
+        #messageBox h2 { color: #ff6b6b; font-family: 'Dancing Script', cursive; font-size: 28px; margin-top: 0; }
+        #messageBox p { font-size: 18px; line-height: 1.5; }
+        #messageBox button { margin-top: 20px; padding: 10px 30px; background: #d4af37; border: none; color: black; border-radius: 20px; font-weight: bold; font-size: 16px; cursor: pointer; }
+    </style>
+    <!-- Three.js Kütüphanesi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="info">Etrafa bakmak için parmağınızı sürükleyin</div>
+    
+    <div id="controls">
+        <button class="btn" id="btnLeft">◀</button>
+        <button class="btn" id="btnRight">▶</button>
+        <button class="btn" id="btnFwd">Yürü ▲</button>
+    </div>
+
+    <div id="messageBox">
+        <h2 id="msgTitle">Bir Hayal</h2>
+        <p id="msgText">Birlikte yaşayacağımız güzel günler...</p>
+        <button onclick="closeMessage()">Kapat ve Devam Et</button>
+    </div>
+
+    <script>
+        // --- SİZİN HAYALLERİNİZ VE HİKAYENİZ ---
+        const dreams = {
+            door: "Kapıyı açtık... İçerisi sıcacık. Bizi bu evde bekleyen nice anılar var.",
+            downstairs: "Alt kattayız. Burada birlikte kahve içtiğimiz, gülüştüğümüz o sıcak anlar canlanıyor...",
+            upstairs: "Üst kattayız. Pencereden dışarı bakıyoruz. Geleceğimizi planlıyoruz. Şimdi o parlayan kalbe dokun.",
+            heart: "Sana söz veriyorum; bu evde, bu hayatta, her zaman seninleyim. Sonsuza kadar..."
+        };
+
+        // --- SAHNE KURULUMU ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x6a8caf); // Gökyüzü rengi
+        scene.fog = new THREE.FogExp2(0x6a8caf, 0.015); // Sis efekti (derinlik için)
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 2, 15); // Başlangıç konumu
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // --- IŞIKLANDIRMA ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); // Genel ışık
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffddaa, 0.8); // Güneş ışığı
+        dirLight.position.set(10, 20, 10);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // --- ZEMİN ---
+        const groundGeo = new THREE.PlaneGeometry(200, 200);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2d4c1e, roughness: 1 }); // Çimen rengi
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // --- EVİN İNŞASI (3D KUTULAR) ---
+        const houseGroup = new THREE.Group();
+        
+        // Duvarlar (Dış cephe - Taş rengi)
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xd2b48c, roughness: 0.8 });
+        
+        // Arka Duvar
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 0.5), wallMat);
+        backWall.position.set(0, 3, -5);
+        backWall.castShadow = true; backWall.receiveShadow = true;
+        houseGroup.add(backWall);
+
+        // Sol Duvar
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 10), wallMat);
+        leftWall.position.set(-5, 3, 0);
+        leftWall.castShadow = true; leftWall.receiveShadow = true;
+        houseGroup.add(leftWall);
+
+        // Sağ Duvar
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 10), wallMat);
+        rightWall.position.set(5, 3, 0);
+        rightWall.castShadow = true; rightWall.receiveShadow = true;
+        houseGroup.add(rightWall);
+
+        // Ön Duvar (Kapı boşluklu)
+        const frontWallLeft = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 0.5), wallMat);
+        frontWallLeft.position.set(-3, 3, 5);
+        frontWallLeft.castShadow = true; frontWallLeft.receiveShadow = true;
+        houseGroup.add(frontWallLeft);
+
+        const frontWallRight = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 0.5), wallMat);
+        frontWallRight.position.set(3, 3, 5);
+        frontWallRight.castShadow = true; frontWallRight.receiveShadow = true;
+        houseGroup.add(frontWallRight);
+
+        const frontWallTop = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 0.5), wallMat);
+        frontWallTop.position.set(0, 5, 5);
+        houseGroup.add(frontWallTop);
+
+        // Çatı
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x8b0000, roughness: 0.9 }); // Kiremit rengi
+        const roofGeo = new THREE.ConeGeometry(8, 4, 4);
+        const roof = new THREE.Mesh(roofGeo, roofMat);
+        roof.position.set(0, 8, 0);
+        roof.rotation.y = Math.PI / 4; // Baklava şeklinde durması için
+        roof.castShadow = true;
+        houseGroup.add(roof);
+
+        // İkinci Kat Zemini
+        const floor2Mat = new THREE.MeshStandardMaterial({ color: 0x5c4033 }); // Ahşap rengi
+        const floor2 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.5, 9.5), floor2Mat);
+        floor2.position.set(0, 3, 0);
+        floor2.receiveShadow = true;
+        houseGroup.add(floor2);
+
+        // Merdivenler
+        const stairMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
+        for(let i=0; i<6; i++) {
+            const step = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, 1), stairMat);
+            step.position.set(3, 0.25 + (i*0.5), 2 - (i*0.8)); // Merdiven yönü
+            step.castShadow = true; step.receiveShadow = true;
+            houseGroup.add(step);
+        }
+
+        // --- ETKİLEŞİMLİ OBJELER ---
+        
+        // 1. Kapı (Giriş)
+        const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a2511 }); // Koyu ahşap
+        const door = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 0.2), doorMat);
+        door.position.set(0, 2, 5.1); // Ön duvarın hemen önünde
+        door.userData = { type: 'door' }; // Tıklama ayırt edici
+        door.castShadow = true;
+        houseGroup.add(door);
+        
+        // Kapı Kolu
+        const handleMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8 }); // Altın sarısı
+        const handle = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), handleMat);
+        handle.position.set(1, 2, 5.25);
+        houseGroup.add(handle);
+
+        // 2. Üst Kattaki Etkileşimli Kalp
+        const heartGeo = new THREE.SphereGeometry(0.5, 16, 16); // Basit küre, kalp şekli vermek için ölçekleyeceğiz
+        const heartMat = new THREE.MeshStandardMaterial({ color: 0xff1493, emissive: 0x550033, emissiveIntensity: 0.8 }); // Parlayan pembe
+        const heart = new THREE.Mesh(heartGeo, heartMat);
+        heart.scale.set(1, 1.2, 1); // Uzat
+        heart.position.set(-2, 4.5, -2); // Üst katta bir köşede
+        heart.userData = { type: 'heart' };
+        houseGroup.add(heart);
+
+        scene.add(houseGroup);
+
+
+        // --- KAMERA VE KONTROL MANTIĞI ---
+        let moveForward = false;
+        let rotateLeft = false;
+        let rotateRight = false;
+        let isInside = false;
+        let isUpstairs = false;
+        let targetRotation = 0;
+        
+        // Dokunmatik Ekran Kontrolleri (Parmağı sürükleme)
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+
+        document.addEventListener('touchstart', (e) => {
+            // Eğer butonlara basılmadıysa ekranı sürükleme moduna al
+            if(!e.target.classList.contains('btn')) {
+                isDragging = true;
+                previousMousePosition = { x: e.touches[0].pageX, y: e.touches[0].pageY };
+            }
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (isDragging) {
+                const deltaMove = {
+                    x: e.touches[0].pageX - previousMousePosition.x
+                };
+                // Ekranı sağa/sola kaydırarak etrafa bakma
+                targetRotation -= deltaMove.x * 0.005; 
+                previousMousePosition = { x: e.touches[0].pageX, y: e.touches[0].pageY };
+            }
+        });
+
+        document.addEventListener('touchend', () => { isDragging = false; });
+
+        // Fare ile test etmek için (Bilgisayar)
+        document.addEventListener('mousedown', (e) => {
+            if(!e.target.classList.contains('btn')) {
+                isDragging = true;
+                previousMousePosition = { x: e.pageX, y: e.pageY };
+            }
+        });
+        document.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const deltaMove = { x: e.pageX - previousMousePosition.x };
+                targetRotation -= deltaMove.x * 0.005;
+                previousMousePosition = { x: e.pageX, y: e.pageY };
+            }
+        });
+        document.addEventListener('mouseup', () => { isDragging = false; });
+
+        // Butonlar
+        document.getElementById('btnFwd').addEventListener('touchstart', () => moveForward = true);
+        document.getElementById('btnFwd').addEventListener('touchend', () => moveForward = false);
+        document.getElementById('btnFwd').addEventListener('mousedown', () => moveForward = true);
+        document.getElementById('btnFwd').addEventListener('mouseup', () => moveForward = false);
+
+        document.getElementById('btnLeft').addEventListener('touchstart', () => rotateLeft = true);
+        document.getElementById('btnLeft').addEventListener('touchend', () => rotateLeft = false);
+        
+        document.getElementById('btnRight').addEventListener('touchstart', () => rotateRight = true);
+        document.getElementById('btnRight').addEventListener('touchend', () => rotateRight = false);
+
+
+        // --- TIKLAMA (RAYCASTING) ETKİLEŞİMİ ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        // Ekrana dokunulduğunda çalışır (Sürükleme değil, tıklama)
+        renderer.domElement.addEventListener('touchend', onCanvasClick);
+        renderer.domElement.addEventListener('click', onCanvasClick); // PC için
+
+        function onCanvasClick(event) {
+            // Eğer sürükleme yapıldıysa tıklamayı iptal et
+            if (isDragging) return;
+
+            let clientX, clientY;
+            if(event.changedTouches) {
+                clientX = event.changedTouches[0].clientX;
+                clientY = event.changedTouches[0].clientY;
+            } else {
+                clientX = event.clientX;
+                clientY = event.clientY;
+            }
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(houseGroup.children);
+
+            if (intersects.length > 0) {
+                const clickedObject = intersects[0].object;
+                
+                if (clickedObject.userData.type === 'door' && !isInside) {
+                    // Kapıya tıklandı, içeri gir
+                    isInside = true;
+                    showMessage("İçeri Girdik", dreams.door);
+                    // Kamerayı içeri taşı
+                    animateCamera(new THREE.Vector3(0, 2, 0));
+                    
+                } else if (clickedObject.userData.type === 'heart' && isUpstairs) {
+                    // Üst kattaki kalbe tıklandı
+                    showMessage("Sonsuz Söz", dreams.heart);
+                }
+            }
+        }
+
+        // Kamerayı yumuşakça hareket ettirme fonksiyonu
+        let targetCameraPos = new THREE.Vector3(0, 2, 15);
+        function animateCamera(newPos) {
+            targetCameraPos.copy(newPos);
+        }
+
+        // --- EKRANA MESAJ ÇIKARMA ---
+        function showMessage(title, text) {
+            document.getElementById('msgTitle').innerText = title;
+            document.getElementById('msgText').innerText = text;
+            document.getElementById('messageBox').style.display = 'block';
+            // Mesaj açıkken hareketi durdur
+            moveForward = false;
+            rotateLeft = false;
+            rotateRight = false;
+        }
+
+        function closeMessage() {
+            document.getElementById('messageBox').style.display = 'none';
+        }
+
+        // --- ANİMASYON DÖNGÜSÜ ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Kamera rotasyonunu yumuşat
+            if(rotateLeft) targetRotation += 0.05;
+            if(rotateRight) targetRotation -= 0.05;
+            
+            // Ekranı kaydırarak dönme (Mouse/Touch)
+            camera.rotation.y += (targetRotation - camera.rotation.y) * 0.1;
+
+            // İleri Yürüme Mantığı (Kameranın baktığı yöne doğru)
+            if (moveForward) {
+                const direction = new THREE.Vector3();
+                camera.getWorldDirection(direction);
+                direction.y = 0; // Yukarı/aşağı uçmayı engelle
+                direction.normalize();
+                
+                // Çarpışma engelleri (Kabaca sınırlar)
+                const nextPos = camera.position.clone().add(direction.multiplyScalar(0.1));
+                
+                // Evin içindeyse dışarı çıkmasın, dışarıdaysa içeri girmesin (Kapı hariç)
+                if (isInside) {
+                     if(nextPos.x > -4.5 && nextPos.x < 4.5 && nextPos.z > -4.5 && nextPos.z < 4.5) {
+                         camera.position.copy(nextPos);
+                     }
+                     // Merdiven kontrolü (Y ekseni)
+                     if (camera.position.x > 2 && camera.position.x < 4 && camera.position.z > 0 && camera.position.z < 2 && !isUpstairs) {
+                         if (camera.position.y < 3.5) camera.position.y += 0.05;
+                         if (camera.position.y >= 3.5) {
+                             isUpstairs = true;
+                             showMessage("Üst Kat", dreams.upstairs);
+                         }
+                     }
+                } else {
+                    // Dışarıdaysa sadece z ekseninde ilerleyebilsin (Kapıya doğru)
+                    if (nextPos.z > 4.5) { // Eve çok yaklaşmasın
+                         camera.position.copy(nextPos);
+                    }
+                }
+            }
+
+            // Kameranın konumunu yumuşakça hedefe taşı
+            camera.position.lerp(targetCameraPos, 0.05);
+
+            // Kalbi döndür (efekt)
+            heart.rotation.y += 0.02;
+
+            renderer.render(scene, camera);
+        }
+
+        // Ekran boyutu değiştiğinde kamerayı ayarla
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
